@@ -1,0 +1,53 @@
+# 本机状态、授权、会话信息、消息和一次性入口
+data/
+clients/
+tickets/
+codex-cli.path
+*.dpapi
+*.dpapi.*
+*.sqlite
+*.sqlite-*
+*.sqlite3
+*.sqlite3-*
+*.db
+*.db-*
+*.log
+*.log.*
+
+# 私有配置与密钥
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.pfx
+*.p12
+
+# Python 虚拟环境、缓存和测试产物
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+.coverage.*
+htmlcov/
+build/
+dist/
+*.egg-info/
+
+# 快捷方式、编辑器设置和本地备份
+*.lnk
+*.url
+Desktop.ini
+Thumbs.db
+.DS_Store
+.idea/
+.vscode/
+*.bak
+*.tmp
+*~
+/*.zip
+/*.7z
