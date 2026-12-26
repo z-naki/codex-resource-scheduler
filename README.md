@@ -1,4 +1,6 @@
-# Codex Resource Hub · 资源协调台
+# Codex Resource Scheduler · 资源协调台
+
+A local CPU and GPU scheduler for concurrent OpenAI Codex sessions on Windows. Track RAM and VRAM usage, queue jobs, and adjust resource limits while tasks run.
 
 在一台 Windows 电脑上同时运行多个 Codex 会话时，资源协调台可以按可用的 CPU、物理内存、Windows 提交量、GPU 份额和显存安排任务。资源足够时并行，暂时不足时排队。客户端获准后在项目目录启动程序，退出时归还配额。
 
@@ -6,16 +8,11 @@
 
 ![资源总览，展示 CPU、GPU、内存和显存趋势、当前可分配量与进程列表](docs/screenshots/overview.jpg)
 
-*截图来自实际控制台。项目、进程、硬件和负载均为模拟数据，演示端口与默认端口不同。*
-
-<details>
-<summary>查看任务队列、等待原因和优先级菜单</summary>
+## 任务队列
 
 示例中，视频任务需要 45% 的 GPU 份额，当前还可分配 22%。该任务已置顶，其余任务会等它启动后再分配资源。点击任务右侧的「⋯」可调整优先级或取消排队。
 
 ![任务队列，展示 GPU 份额不足、最高优先级及更多操作菜单](docs/screenshots/queue.jpg)
-
-</details>
 
 ## 运行环境
 
@@ -58,3 +55,7 @@ python .\client.py run --label 'CPU 示例' --cpu 2 --ram 2 --minutes 1 -- pytho
 - 只接入同一 Windows 用户下相互信任的项目。服务会读取系统资源和进程信息，按已关联的会话 ID 查询本机标题。手动发送的消息会交给 Codex CLI 处理。
 - 默认的 `data/` 目录存放授权状态、任务、消息、日志、入口票据和本机加密凭据。首次运行时会自动生成。请勿上传这个目录、个人快捷方式或带有一次性入口的链接。
 - 分享截图或报错前，隐去会话标题和编号、项目名、进程信息、安装路径及密钥。用 Git 发布时请保留仓库里的 `.gitignore`。
+
+## 许可证
+
+本项目采用 [MIT 许可证](LICENSE)。
