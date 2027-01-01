@@ -72,8 +72,13 @@ function spark(i){
 }
 function overview(){
  const m=data.metrics,c=m.cpu,r=m.memory,g=m.gpus[device]||{},b=data.budget,gb=b.gpus[device]||{};
- const usage=[c.percent,g.percent,r.percent,pct(g.used,g.total)];
+ const recent=fresh&&g.percent==null&&gb.busy!=null;
+ const viaSmi=m.warnings.some(w=>w.endsWith('负载来自 nvidia-smi')&&w.slice(4).split(' 负载')[0].split(', ').includes(String(g.id)));
+ const usage=[c.percent,recent?gb.busy:g.percent,r.percent,pct(g.used,g.total)];
  let detail=[c.logical+' 线程 · '+(c.mhz?val(c.mhz/1000,2)+' GHz':'频率未知'),g.name?(val(g.temp,0)+' °C · '+val(g.power,0)+' W'):'未检测到设备',val(r.used)+' / '+val(r.total)+' GiB',g.name?val(g.used)+' / '+val(g.total)+' GiB':'暂无读数'];
+ if(recent)detail[1]='近 8 秒有效读数平均值';
+ else if(viaSmi)detail[1]='独立采样 · nvidia-smi';
+ else if(g.name&&g.percent==null)detail[1]='暂时没有有效读数';
  let stats=usage.map((v,i)=>'<section class="card metric" style="--color:'+colors[i]+'"><div class="itemhead"><span class="tile">'+ic(['cpu','gpu','ram','vram'][i])+'</span>'+['CPU 使用率','GPU 使用率','物理内存','专用显存'][i]+'</div><div class="row"><strong class="big">'+val(v,0)+'<span>%</span></strong>'+spark(i)+'</div><div class="subtitle">'+detail[i]+'</div></section>').join('');
  let legend=labels.map((l,i)=>btn('legend','<span class="dot" style="color:'+colors[i]+'"></span>'+l,'',hidden.has(i)?'off':'',i)).join('');
  let chart='<section class="card pad"><div class="itemhead"><h2>资源使用趋势</h2><div class="seg">'+[60,300,900].map(s=>btn('span',s/60+' 分钟','',s===span?'selected':'',s)).join('')+'</div></div><div class="legend">'+legend+'</div><div id="plot" class="plot"></div></section>';
@@ -209,7 +214,13 @@ function render(){
  set('badge',!fresh?tag('采样中断','red'):data.settings.paused?tag('已暂停','wait'):tag('实时监测'));
  let picker=data.metrics.gpus.length>1?'<select aria-label="选择显卡" id="device">'+data.metrics.gpus.map((g,i)=>'<option '+(device===i?'selected':'')+' value="'+i+'">GPU '+g.id+'</option>').join('')+'</select>':'';
  set('actions',picker+'<small class="hideSmall">'+fmt(data.metrics.ts)+' 更新　</small>'+btn('settings','','settings','icon','','协调设置')+btn('invite','接入项目','plus','primary'));
- let alerts=[...data.metrics.warnings];
+ let alerts=data.metrics.warnings.filter(w=>{
+  if(page!=='home'||!fresh||data.metrics.gpus.length!==1)return true;
+  const card=data.metrics.gpus[0], busy=data.budget.gpus[0]?.busy;
+  if(w.endsWith('负载来自 nvidia-smi'))return false;
+  if(busy==null||card.free==null||card.total==null)return true;
+  return !w.endsWith('负载或显存读数不完整')&&w!=='下一轮将重新连接 GPU 监测接口';
+ });
  if(!data.ui_revision)alerts.push('新版服务将在队列空闲时切换。切换前暂不能设优先级或直达会话。');
  if(!fresh)alerts.push('监测中断，自动暂停新任务。');
  if(data.settings.paused)alerts.push('新任务将进入队列，已有任务继续运行。');

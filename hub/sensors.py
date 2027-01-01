@@ -10,6 +10,8 @@ import ctypes as C
 import os
 import platform
 import re
+import shutil
+import subprocess
 import threading
 import time
 from pathlib import Path
@@ -330,6 +332,41 @@ class _Nvidia:
         return gpus, by_pid
 
 
+def _smi_loads():
+    """Read current loads through an independent driver client, never infer idle."""
+    try:
+        exe = shutil.which("nvidia-smi")
+        if not exe:
+            return {}
+        result = subprocess.run(
+            [exe, "--query-gpu=uuid,utilization.gpu", "--format=csv,noheader,nounits"],
+            stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=2,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        if result.returncode:
+            return {}
+        loads = {}
+        for line in result.stdout.splitlines():
+            fields = [s.strip() for s in line.split(",")]
+            if len(fields) != 2 or not fields[0].startswith("GPU-"):
+                continue
+            if re.fullmatch(r"[0-9]{1,3}", fields[1]) and int(fields[1]) <= 100:
+                loads[fields[0]] = int(fields[1])
+        return loads
+    except (OSError, subprocess.SubprocessError, UnicodeError):
+        return {}
+
+
+def _fill_gpu_loads(cards, loads):
+    filled = []
+    for card in cards:
+        uuid = card.get('uuid')
+        value = loads.get(uuid) if uuid else None
+        if card.get('percent') is None and type(value) is int and 0 <= value <= 100:
+            card['percent'] = value
+            filled.append(card['id'])
+    return filled
+
+
 class Sensors:
     def __init__(self):
         self.logical = psutil.cpu_count() or os.cpu_count() or 1
@@ -341,6 +378,9 @@ class Sensors:
         self._labels = {}
         self._nv = None
         self._retry_at = 0
+        self._partial_reads = 0
+        self._reopen_after = 0
+        self._probe_after = 0
         self._lock = threading.Lock()
         self._cpu_thread = None
 
@@ -393,6 +433,30 @@ class Sensors:
             try:
                 cards, usage = self._nv.sample(warnings)
                 if cards:
+                    # NVML can enumerate cards and return memory while utilisation
+                    # stops working. Zero is a real sample, never a missing one.
+                    missing = [str(g['id']) for g in cards if g.get('percent') is None
+                               or g.get('free') is None or g.get('total') is None]
+                    if not missing:
+                        self._partial_reads = 0
+                    else:
+                        self._partial_reads += 1
+                        if now >= self._probe_after and any(
+                                g.get('uuid') and g.get('percent') is None for g in cards):
+                            self._probe_after = now + 5
+                            filled = _fill_gpu_loads(cards, _smi_loads())
+                            if filled:
+                                warnings.append("GPU " + ", ".join(map(str, filled)) + " 负载来自 nvidia-smi")
+                        missing = [str(g['id']) for g in cards if g.get('percent') is None
+                                   or g.get('free') is None or g.get('total') is None]
+                        if missing:
+                            warnings.append("GPU " + ", ".join(missing) + " 负载或显存读数不完整")
+                        if self._partial_reads >= 3 and now >= self._reopen_after:
+                            # Keep the partial snapshot. Only reconnect the sampler
+                            # on the next tick and rate-limit persistent failures.
+                            self._close_nv()
+                            self._reopen_after = now + 30
+                            warnings.append("下一轮将重新连接 GPU 监测接口")
                     return cards, usage
                 self._close_nv()
                 self._retry_at = now + 10
@@ -435,6 +499,7 @@ class Sensors:
                         processes=processes, warnings=warnings)
 
     def _close_nv(self):
+        self._partial_reads = 0
         if self._nv:
             with contextlib.suppress(*_ERRORS):
                 self._nv.close()
